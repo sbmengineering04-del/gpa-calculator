@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102a43">
+<meta name="description" content="A simple GPA and CGPA calculator for students.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>GPA & CGPA Calculator</title>
+<style>
+:root{--navy:#102a43;--gold:#e5ad32;--bg:#f3f6f9;--ink:#172b4d;--muted:#62758a;--line:#dce4ec;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink)}
+header{background:var(--navy);color:white;padding:24px 18px 22px}header .wrap,main{max-width:850px;margin:auto}
+h1{font-size:1.55rem;margin:0 0 5px}header p{margin:0;color:#d9e4ef}
+main{padding:18px 14px 40px}.tabs{display:flex;gap:8px;margin-bottom:14px}
+button,select,input{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:11px 14px;font-weight:650}
+.tab{background:#e3eaf1;color:var(--navy);flex:1}.tab.active,.primary{background:var(--navy);color:white}
+.card{background:white;border:1px solid var(--line);border-radius:16px;padding:17px;margin-bottom:14px;box-shadow:0 3px 12px #102a430a}
+h2{font-size:1.12rem;margin:0 0 13px}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:.86rem;font-weight:650;margin:0 0 5px;color:#42566d}
+input,select{width:100%;border:1px solid #cbd6e1;border-radius:9px;padding:10px;background:white;color:var(--ink);min-width:0}
+.course{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.course-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;font-weight:700}
+.remove{background:#fce9e7;color:#9c2f26;padding:6px 10px;font-size:.82rem}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.secondary{background:#edf2f7;color:var(--navy)}
+.result{background:#f7f9fb;border:1px dashed #aebdca;border-radius:12px;padding:14px;margin-top:14px}
+.result strong{font-size:1.8rem;color:var(--navy)}.muted{color:var(--muted);font-size:.88rem}
+.semester{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;border-bottom:1px solid var(--line);padding:10px 0}
+.semester:first-of-type{padding-top:0}.semester .remove{height:42px}
+.notice{font-size:.85rem;color:var(--muted);margin-top:10px}
+footer{text-align:center;color:var(--muted);font-size:.8rem;padding:10px}
+@media(max-width:520px){.row{grid-template-columns:1fr 1fr}.semester{grid-template-columns:1fr 1fr}.semester .remove{grid-column:2;justify-self:end}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>GPA & CGPA Calculator</h1><p>Calculate, track and review your academic performance.</p></div></header>
+<main>
+<div class="tabs">
+<button class="tab active" id="gpaTab" type="button">Semester GPA</button>
+<button class="tab" id="cgpaTab" type="button">Overall CGPA</button>
+</div>
+<section id="gpaPanel" class="card">
+<h2>Semester GPA</h2>
+<div class="row">
+<div><label for="scale">Grading scale</label><select id="scale"><option value="4">4.0 scale</option><option value="5">5.0 scale</option></select></div>
+<div><label for="semesterName">Semester label</label><input id="semesterName" placeholder="e.g. Level 200, Semester 1"></div>
+</div>
+<div id="courses"></div>
+<div class="actions"><button class="secondary" id="addCourse" type="button">＋ Add course</button><button class="primary" id="calcGpa" type="button">Calculate GPA</button></div>
+<div id="gpaResult" class="result" aria-live="polite"><span class="muted">Your GPA result will appear here.</span></div>
+<p class="notice">Enter the course credit hours and the grade point assigned to each course. This calculator uses credit-weighted GPA.</p>
+</section>
+<section id="cgpaPanel" class="card" hidden>
+<h2>Overall CGPA</h2>
+<p class="muted">Enter each semester's GPA and its total attempted credit hours. The calculator weights each semester by credits.</p>
+<div id="semesters"></div>
+<div class="actions"><button class="secondary" id="addSemester" type="button">＋ Add semester</button><button class="primary" id="calcCgpa" type="button">Calculate CGPA</button></div>
+<div id="cgpaResult" class="result" aria-live="polite"><span class="muted">Your CGPA result will appear here.</span></div>
+</section>
+<section class="card">
+<h2>Saved semester results</h2>
+<div id="history" class="muted">No saved results yet.</div>
+<div class="actions"><button class="secondary" id="export" type="button">Export records (CSV)</button><button class="secondary" id="clearHistory" type="button">Clear saved records</button></div>
+</section>
+<footer>Results are stored on this device. Always confirm your institution's official grading rules.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let courseCount=0, semesterCount=0, lastGpa=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function addCourse(name='',credit='',grade=''){
+ const id=++courseCount, div=document.createElement('div'); div.className='course'; div.dataset.id=id;
+ div.innerHTML=`<div class="course-top"><span>Course ${document.querySelectorAll('.course').length+1}</span><button class="remove" type="button">Remove</button></div>
+ <div class="row"><div><label>Course name (optional)</label><input class="cname" placeholder="e.g. Circuit Theory" value="${esc(name)}"></div>
+ <div><label>Credit hours</label><input class="credit" type="number" min="0.01" step="0.01" placeholder="e.g. 3" value="${esc(credit)}"></div>
+ <div><label>Grade point</label><input class="grade" type="number" min="0" step="0.01" placeholder="e.g. 4.0" value="${esc(grade)}"></div></div>`;
+ div.querySelector('.remove').onclick=()=>{div.remove();renumberCourses()};
+ $('courses').appendChild(div); renumberCourses();
+}
+function renumberCourses(){document.querySelectorAll('.course-top span').forEach((e,i)=>e.textContent='Course '+(i+1))}
+function fmt(n){return Number(n).toFixed(2)}
+function calculateGpa(){
+ const max=Number($('scale').value), rows=[...document.querySelectorAll('.course')]; let weighted=0,credits=0;
+ if(!rows.length){alert('Add at least one course.');return}
+ for(const r of rows){const c=Number(r.querySelector('.credit').value),g=Number(r.querySelector('.grade').value);
+ if(!r.querySelector('.credit').value||!r.querySelector('.grade').value||!Number.isFinite(c)||c<=0||!Number.isFinite(g)||g<0||g>max){alert('Check every course: credit hours must be above 0 and grade points must be between 0 and '+max+'.');return}
+ weighted+=c*g;credits+=c}
+ const gpa=weighted/credits;lastGpa={label:$('semesterName').value.trim()||'Semester',gpa,credits,weighted,scale:max};
+ $('gpaResult').innerHTML=`<div class="muted">Semester GPA</div><strong>${fmt(gpa)} / ${fmt(max)}</strong><div class="muted">${fmt(weighted)} weighted points ÷ ${fmt(credits)} credit hours</div><div class="actions"><button class="primary" id="saveGpa" type="button">Save this result</button></div>`;
+ $('saveGpa').onclick=()=>{let h=JSON.parse(localStorage.getItem('gpaHistory')||'[]');h.push({...lastGpa,date:new Date().toLocaleDateString()});localStorage.setItem('gpaHistory',JSON.stringify(h));renderHistory();$('saveGpa').textContent='Saved';$('saveGpa').disabled=true};
+}
+function addSemester(gpa='',credits=''){
+ const div=document.createElement('div');div.className='semester';
+ div.innerHTML=`<div><label>Semester GPA</label><input class="sgpa" type="number" min="0" step="0.01" placeholder="e.g. 3.75" value="${esc(gpa)}"></div><div><label>Total credit hours</label><input class="scredits" type="number" min="0.01" step="0.01" placeholder="e.g. 18" value="${esc(credits)}"></div><button class="remove" type="button">Remove</button>`;
+ div.querySelector('button').onclick=()=>div.remove();$('semesters').appendChild(div);semesterCount++;
+}
+function calculateCgpa(){
+ const max=Number($('scale').value),rows=[...document.querySelectorAll('.semester')];let weighted=0,credits=0;
+ if(!rows.length){alert('Add at least one semester.');return}
+ for(const r of rows){const g=Number(r.querySelector('.sgpa').value),c=Number(r.querySelector('.scredits').value);
+ if(!r.querySelector('.sgpa').value||!r.querySelector('.scredits').value||g<0||g>max||c<=0){alert('Enter valid GPA and credit hours for every semester.');return}
+ weighted+=g*c;credits+=c}
+ $('cgpaResult').innerHTML=`<div class="muted">Cumulative GPA</div><strong>${fmt(weighted/credits)} / ${fmt(max)}</strong><div class="muted">${fmt(weighted)} weighted points ÷ ${fmt(credits)} total credit hours</div>`;
+}
+function renderHistory(){
+ const h=JSON.parse(localStorage.getItem('gpaHistory')||'[]');$('history').innerHTML=h.length?h.slice().reverse().map(x=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(x.label)}</b> — ${fmt(x.gpa)} / ${fmt(x.scale)} <span class="muted">(${fmt(x.credits)} credits · ${esc(x.date)})</span></div>`).join(''):'No saved results yet.';
+}
+$('gpaTab').onclick=()=>{ $('gpaPanel').hidden=false;$('cgpaPanel').hidden=true;$('gpaTab').classList.add('active');$('cgpaTab').classList.remove('active')};
+$('cgpaTab').onclick=()=>{ $('gpaPanel').hidden=true;$('cgpaPanel').hidden=false;$('cgpaTab').classList.add('active');$('gpaTab').classList.remove('active')};
+$('addCourse').onclick=()=>addCourse();$('calcGpa').onclick=calculateGpa;
+$('addSemester').onclick=()=>addSemester();$('calcCgpa').onclick=calculateCgpa;
+$('clearHistory').onclick=()=>{if(confirm('Delete all saved semester results from this device?')){localStorage.removeItem('gpaHistory');renderHistory()}};
+$('export').onclick=()=>{const h=JSON.parse(localStorage.getItem('gpaHistory')||'[]');if(!h.length){alert('There are no saved records to export.');return}
+const csv=['Semester,Date,GPA,Scale,Credit Hours,Weighted Points',...h.map(x=>[x.label,x.date,x.gpa,x.scale,x.credits,x.weighted].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))].join('\n');
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='gpa-records.csv';a.click();URL.revokeObjectURL(a.href)};
+addCourse();addSemester();renderHistory();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
